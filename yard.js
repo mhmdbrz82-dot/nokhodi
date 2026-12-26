@@ -1,0 +1,85 @@
+// The child draws, then drags the drawing to where it lives. That drag is the label a real network learns from.
+// From the third drawing on he guesses the place himself; a wrong guess is corrected by the same drag.
+var KEY='nokhodi-yard',ZONE=[
+ {n:'آسمان',box:[3,4,94,18],slot:[[24,14.5],[52,10],[79,16.500],[39,19],[64,14],[88,9.500]],w:19},
+ {n:'حوض',box:[8.500,50.200,38,14.800],slot:[[20,54],[36,56],[22,60],[37,62]],w:16},
+ {n:'باغچه',box:[55,49.300,42,16.200],slot:[[65,53.500],[84,55],[70,59.500],[88,61.500],[58.500,58]],w:15},
+ {n:'کوچه',box:[2,35.500,96,8.200],slot:[[15,38.500],[34,39.200],[66,38.500],[84,39],[50,37.500]],w:17}],
+ IN=['توی آسمان','توی حوض','توی باغچه','توی کوچه'],
+ STEP=[{k:'fish',t:'حیاطم خالی است! یک <b>ماهی</b> بکش.'},{k:'sun',t:'حالا یک <b>خورشید</b> بکش.'},{k:'fish',t:'یک ماهی <b>دیگر</b> بکش. این بار خودم جایش را پیدا می‌کنم.'},{k:'flower',t:'یک <b>گل</b> بکش. تا حالا گل ندیده‌ام.'},{k:'flower',t:'یک گل دیگر بکش. ببینم یاد گرفته‌ام؟'}],
+ FREE=[{k:'car',t:'گولم بزن! یک <b>ماشین</b> بکش.'},{k:'bird',t:'یک <b>پرنده</b> بکش. جایش را بلدم؟'},{k:'boat',t:'یک <b>قایق</b> بکش.'},{k:'tree',t:'یک <b>درخت</b> بکش.'},{k:'',t:'هر چه دوست داری بکش.'}];
+function store(){try{var o=JSON.parse(localStorage.getItem(KEY));if(o&&o.items){o.items.forEach(function(d){d.s.forEach(function(q,i){q.c=d.c[i]})});return o}}catch(e){}return{items:[],step:0}}
+function zoneAt(x,y){return y<33?0:y<47.500?3:y<69?(x<51.500?1:2):-1}
+function freeSlot(items,z,x,y,skip){var used=items.filter(function(i){return i!==skip&&i.y===z}).map(function(i){return i.slot}),best=0,bd=1e9;ZONE[z].slot.forEach(function(s,i){if(used.indexOf(i)>=0)return;var d=x==null?i+Math.random():Math.hypot(s[0]-x,(s[1]-y)*2);if(d<bd){bd=d;best=i}});return best}
+function piece(it){var e=el('<div class="item" role="img" aria-label="نقاشی تو"><div class="pose"></div></div>'),c=paper(it.s,300);e.firstChild.appendChild(c);c.style.width=c.width/3+'%';return e}
+function yardGhost(){store().items.slice(-20).forEach(function(it){var s=ZONE[it.y].slot[it.slot]||ZONE[it.y].slot[0],e=piece(it);e.style.cssText='left:'+s[0]+'%;top:'+s[1]+'%;width:'+ZONE[it.y].w+'%;z-index:'+Math.round(s[1]);$('items').appendChild(e)})}
+function yard(){
+ var st=store(),items=st.items,net=null,ui=talk(),state='idle',cur=null,timers=[],raf={};view.appendChild(ui);stage.className='yardlab';
+ function later(f,ms){timers.push(setTimeout(f,ms))}
+ leave=function(){timers.forEach(clearTimeout);Object.keys(raf).forEach(function(k){cancelAnimationFrame(raf[k])});closePad(true)};
+ function save(){try{localStorage.setItem(KEY,JSON.stringify({step:st.step,items:items.map(function(i){return{s:i.s,c:i.s.map(function(q){return q.c||'#33221c'}),y:i.y,slot:i.slot}})}))}catch(e){}}
+ // ---- zones: a dashed edge while dragging, and a paper pennant for how likely he thinks each place is
+ ZONE.forEach(function(z,i){var b=z.box;$('zones').appendChild(el('<div class="zone" id="z'+i+'" style="left:'+b[0]+'%;top:'+b[1]+'%;width:'+b[2]+'%;height:'+b[3]+'%"><span>'+z.n+'</span></div>'));$('zones').appendChild(el('<div class="flag" id="f'+i+'" style="left:'+[50,27.500,76,50][i]+'%;top:'+[19.500,51.500,51.500,36.500][i]+'%"><i></i><span>'+z.n+'</span></div>'))});
+ function hot(k){ZONE.forEach(function(_,i){$('z'+i).classList.toggle('on',i===k)})}
+ function flags(p){ZONE.forEach(function(_,i){var f=$('f'+i);f.classList.toggle('up',!!p);f.firstChild.style.transform='scaleX('+(p?Math.max(.03,p[i]):0)+')';f.classList.toggle('top',!!p&&top1(p)===i)})}
+ // ---- pieces: placed in % of the world, moved with one interruptible spring per piece
+ function where(it){return ZONE[it.y].slot[it.slot]}
+ function put(it){var e=it.e;e.style.left=it.px+'%';e.style.top=it.py+'%';e.style.zIndex=Math.round(it.py)}
+ function add(it){it.e=piece(it);it.id='i'+Math.random();$('items').appendChild(it.e);drag(it);return it}
+ function width(it){it.e.style.width=(it.y==null||it.y<0?21:ZONE[it.y].w)+'%'}
+ function fly(it,x,y,v,then){cancelAnimationFrame(raf[it.id]);if(calm){it.px=x;it.py=y;put(it);then&&then();return}var vx=v?v[0]:0,vy=v?v[1]:0,last=performance.now(),k=95,c=15.500;(function f(now){now=now||last;var dt=Math.min(.032,(now-last)/1000);last=now;for(var n=0;n<2;n++){vx+=((x-it.px)*k-vx*c)*dt/2;vy+=((y-it.py)*k-vy*c)*dt/2;it.px+=vx*dt/2;it.py+=vy*dt/2}put(it);if(Math.abs(x-it.px)+Math.abs(y-it.py)<.15&&Math.abs(vx)+Math.abs(vy)<1){it.px=x;it.py=y;put(it);land(it);then&&then()}else raf[it.id]=requestAnimationFrame(f)})()}
+ function land(it){it.e.classList.remove('land');void it.e.offsetWidth;it.e.classList.add('land');flap(.4)}
+ function above(){var b=ui.nok.getBoundingClientRect(),s=stage.getBoundingClientRect();return[(b.left-s.left+b.width/2-geo.x)/geo.ww*100,(b.top-s.top-geo.ww*.085-geo.y)/geo.wh*100]}
+ function drag(it){var e=it.e,on=null;e.addEventListener('pointerdown',function(ev){if(on||state==='think'||state==='pad'||state==='learn')return;ev.preventDefault();cancelAnimationFrame(raf[it.id]);try{e.setPointerCapture(ev.pointerId)}catch(z){}on={id:ev.pointerId,x:ev.clientX,y:ev.clientY,px:it.px,py:it.py,h:[]};e.classList.add('held');stage.classList.add('dragging');flap(.25)});
+  e.addEventListener('pointermove',function(ev){if(!on||ev.pointerId!==on.id)return;it.px=on.px+(ev.clientX-on.x)/geo.ww*100;it.py=on.py+(ev.clientY-on.y)/geo.wh*100;e.style.left=it.px+'%';e.style.top=it.py+'%';e.style.zIndex=900;on.h.push([performance.now(),it.px,it.py]);if(on.h.length>6)on.h.shift();hot(zoneAt(it.px,it.py));ui.nok.look(ev.clientX,ev.clientY)});
+  function up(ev){if(!on||ev.pointerId!==on.id)return;var h=on.h,v=[0,0],t=performance.now();if(h.length>1&&t-h[h.length-1][0]<60){var d=Math.max(12,h[h.length-1][0]-h[0][0])/1000;v=[(h[h.length-1][1]-h[0][1])/d,(h[h.length-1][2]-h[0][2])/d]}var moved=Math.hypot(ev.clientX-on.x,ev.clientY-on.y)>(it.y==null?44:12);on=null;e.classList.remove('held');stage.classList.remove('dragging');hot(-1);
+   var z=ev.type==='pointercancel'||!moved?-1:zoneAt(it.px+v[0]*.11,it.py+v[1]*.11);if(z<0){var b=it.y==null?above():where(it);fly(it,b[0],b[1],v);return}drop(it,z,v)}
+  e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up)}
+ // ---- the child put a piece somewhere: this is the teaching
+ function drop(it,z,v){var was=it.y,fresh=it===cur;it.slot=was===z&&!fresh?freeSlot(items,z,it.px,it.py,it):freeSlot(items,z,it.px,it.py,it);it.y=z;room(it);width(it);var s=where(it);fly(it,s[0],s[1],v);
+  if(fresh&&state==='place'){cur=null;items.push(it);learn(it,null)}
+  else if(fresh&&state==='ask'){if(was===z)return;cur=null;items.push(it);learn(it,{was:was})}
+  else if(was!==z&&state==='idle')learn(it,{was:was,moved:true});else save()}
+ function room(it){var same=items.filter(function(i){return i.y===it.y&&i!==it});if(same.length>=ZONE[it.y].slot.length){var o=same[0];items.splice(items.indexOf(o),1);it.slot=o.slot;o.e.classList.add('gone');setTimeout(function(){o.e.remove()},260)}}
+ function fit(){var seen={};items.forEach(function(i){seen[i.y]=1});if(Object.keys(seen).length<2){net=null;return}net=new Net(G*G,20,4);var d=[],n=[0,0,0,0];items.forEach(function(i){n[i.y]++});var most=Math.max.apply(null,n);ZONE.forEach(function(_,z){var g=items.filter(function(i){return i.y===z});for(var j=0;g.length&&j<most;j++)d.push({x:g[j%g.length].s,y:z})});epoch(net,d,raster,Math.max(12,Math.ceil(420/d.length)),.01)}
+ // ---- small copies of every example go into his lamp while the network really trains
+ function learn(it,fixed){state='learn';flags(null);var z=IN[it.y],first=items.length===1;save();
+  ui.say(fixed?(fixed.moved?'باشد، این '+z+'. دوباره یاد می‌گیرم.':'پس این '+z+' است! دارم یاد می‌گیرم…'):'این '+z+'. یادم می‌ماند.','think');ui.nok.lamp(true);
+  later(function(){fit();N.learn();var t=ui.nok.getBoundingClientRect(),s=stage.getBoundingClientRect(),tx=t.left-s.left+t.width/2,ty=t.top-s.top+t.height*.73;if(!calm)items.slice(-8).forEach(function(q,i){var b=q.e.getBoundingClientRect(),c=q.e.querySelector('canvas'),g=document.createElement('canvas');g.width=c.width;g.height=c.height;g.getContext('2d').drawImage(c,0,0);g.className='bit';g.style.cssText='width:'+b.width*.6+'px;left:'+(b.left-s.left+b.width*.2)+'px;top:'+(b.top-s.top)+'px';view.appendChild(g);var dx=tx-(b.left-s.left+b.width/2),dy=ty-(b.top-s.top+b.width*.3);if(g.animate)g.animate([{transform:'none',opacity:.95},{transform:'translate('+dx*.35+'px,'+(dy*.35-50)+'px) scale(.8)',opacity:1,offset:.45},{transform:'translate('+dx+'px,'+dy+'px) scale(.12)',opacity:.5}],{duration:760,delay:i*60,easing:'cubic-bezier(.77,0,.175,1)',fill:'both'});setTimeout(function(){g.remove()},850+i*60)})},fixed?750:520);
+  later(function(){ui.nok.lamp(false);ui.nok.front();if(fixed&&!fixed.moved){var first1=items.filter(function(q){return q.y===it.y}).length===1;ui.say(first1&&it.sure>.8?'<b>خیلی مطمئن بودم،</b> ولی اشتباه کردم. تا حالا مثل این ندیده بودم.':first1?'اشتباه کردم. تا حالا مثل این ندیده بودم.':'این هم '+IN[it.y]+'. هر چه بیشتر ببینم، کمتر اشتباه می‌کنم.','happy',[{id:'next',t:'بعدی',f:next}]);state='idle'}else if(fixed)idle();else{st.step++;save();idle()}},fixed?2300:first?1500:1900)}
+ function next(){st.step++;save();idle()}
+ function task(){return STEP[st.step]||FREE[(st.step-STEP.length)%FREE.length]}
+ function idle(){state='idle';flags(null);cur=null;var t=task();ui.nok.arms(14,14);ui.nok.front();ui.say(t.t,'happy',[{id:'draw',t:'بکش',i:I.pen,f:openPad}]);sample(t.k);$('book').hidden=items.length<2}
+ function sample(k){var b=ui.querySelector('.bubble'),o=b.querySelector('canvas');if(o)o.remove();if(k)b.insertBefore(paper(shape(k),150),b.firstChild)}
+ // ---- the drawing sheet: Nokhodi looks over its top edge and follows the pen
+ var sheet=null,P=null;
+ function openPad(){if(sheet)return;state='pad';var t=task(),col={fish:'#ee8a2d',sun:'#ee8a2d',flower:'#d8433f',car:'#d8433f',bird:'#2f7fb5',boat:'#d8433f',tree:'#3f8f55'}[t.k]||'#2f7fb5';
+  sheet=el('<div class="sheet"><div class="pad"><canvas aria-label="کاغذ نقاشی"></canvas></div><div class="tools"><button type="button" class="tool" id="undo" aria-label="پاک کردن خط آخر">'+I.undo+'</button>'+[['#d8433f','قرمز'],['#ee8a2d','نارنجی'],['#3f8f55','سبز'],['#2f7fb5','آبی']].map(function(c){return '<button type="button" class="ink" data-c="'+c[0]+'" aria-label="'+c[1]+'" aria-pressed="'+(c[0]===col)+'"><i style="background:'+c[0]+'"></i></button>'}).join('')+'<button type="button" class="tool ok" id="ok" disabled aria-label="تمام شد">'+I.yes+'</button></div></div>');
+  view.appendChild(sheet);stage.classList.add('drawing');P=pad(sheet.querySelector('canvas'),function(x,y){$('ok').disabled=P.ink()<60;if(x!=null)ui.nok.look(x,y)});P.color=col;requestAnimationFrame(function(){requestAnimationFrame(function(){if(sheet)sheet.classList.add('in')})});
+  $('undo').onclick=function(){flap(.2);P.undo()};$('ok').onclick=finish;sheet.querySelectorAll('.ink').forEach(function(b){b.onclick=function(){flap(.2);P.color=b.dataset.c;sheet.querySelectorAll('.ink').forEach(function(q){q.setAttribute('aria-pressed',q===b)})}});ui.say(t.t,'happy');sample(t.k)}
+ function closePad(now){if(!sheet)return;var s=sheet;sheet=null;P=null;stage.classList.remove('drawing');s.classList.remove('in');setTimeout(function(){s.remove()},now?0:420)}
+ function finish(){if(!P||P.ink()<60)return;var s=P.strokes.map(function(q){var a=q.map(function(p){return p.slice()});a.c=q.c;return a});closePad();flap(.5);
+  cur=add({s:s,y:null,slot:0,px:50,py:78});width(cur);cur.e.classList.add('new');put(cur);sample('');var guess=!!net;state=guess?'think':'wait';ui.nok.arms(guess?14:150,guess?14:150);ui.say(guess?'بگذار ببینم… این شبیه چیست؟':'جایش کجاست؟ با انگشت <b>ببرش</b> سر جایش.','think');
+  later(function(){var a=above();fly(cur,a[0],a[1]);if(guess){ui.nok.arms(150,150);later(think,650)}else{state='place';if(items.length<2)hint(cur,items.length?0:1)}},430)}
+ function hint(it,z){if(calm)return;var h=el('<div class="finger">'+I.hand+'</div>'),b=ZONE[z].box,a=above();h.style.left=a[0]+'%';h.style.top=a[1]+'%';$('zones').appendChild(h);var dx=(b[0]+b[2]/2-a[0])/100*geo.ww,dy=(b[1]+b[3]/2-a[1])/100*geo.wh;if(h.animate)h.animate([{transform:'none',opacity:0},{transform:'none',opacity:1,offset:.15},{transform:'translate('+dx+'px,'+dy+'px)',opacity:1,offset:.75},{transform:'translate('+dx+'px,'+dy+'px)',opacity:0}],{duration:2100,iterations:3,easing:'cubic-bezier(.77,0,.175,1)'}).onfinish=function(){h.remove()};it.e.addEventListener('pointerdown',function(){h.remove()},{once:true})}
+ // ---- his own guess: the pennants are the network's real output
+ function think(){if(!cur)return;var p=Array.prototype.slice.call(net.run(raster(cur.s))),z=top1(p);flags(p);ui.nok.look(stage.getBoundingClientRect().left+geo.x+geo.ww*.5,geo.y+geo.wh*(ZONE[z].box[1]/100));
+  later(function(){cur.sure=p[z];cur.y=z;cur.slot=freeSlot(items,z,null,null,cur);room(cur);width(cur);var s=where(cur);ui.nok.arms(14,60);fly(cur,s[0],s[1],[0,-90],function(){state='ask';var help=items.length<9;ui.nok.arms(14,14);ui.say((p[z]>.6?'جایش <b>'+ZONE[z].n+'</b> است؟':'مطمئن نیستم. شاید <b>'+ZONE[z].n+'</b>؟')+(help?'<small>اگر نه، با انگشت جابه‌جایش کن.</small>':''),p[z]>.6?'happy':'think',[{id:'yes',t:'درست است',c:'green',i:I.yes,f:right}])})},calm?500:1150)}
+ function right(){var it=cur;if(!it)return;cur=null;items.push(it);flags(null);save();fit();N.good();var s=st.step;ui.nok.arms(150,150);ui.nok.lamp(true);later(function(){ui.nok.lamp(false)},900);
+  ui.say(s===2?'خودم پیدایش کردم! از روی نقاشی‌های قبلی‌ات فهمیدم.':s===4?'<b>یاد گرفتم!</b> کسی نگفت گل چیست. از نقاشی تو فهمیدم.':['یکی دیگر هم به حیاط اضافه شد.','این یکی را بلد بودم.','این را هم یادم می‌ماند.'][s%3],'happy',[{id:'next',t:'بعدی',f:next}]);state='idle'}
+ // ---- the notebook: exactly which drawings he has learned from
+ view.appendChild(el('<button type="button" id="book" class="btn book" hidden aria-label="دفتر نخودی">'+I.book+'</button>'));$('book').onclick=function(){if(state!=='idle'&&state!=='ask')return;flap();var o=el('<div class="note" role="dialog" aria-label="دفتر نخودی"><h2>دفتر نخودی</h2><p>من فقط همین نقاشی‌ها را دیده‌ام. هر چه بلدم از این‌هاست.</p>'+ZONE.map(function(z,i){return '<div class="row"><b>'+z.n+'</b><div id="r'+i+'"></div></div>'}).join('')+'<div class="btns"><button type="button" class="btn" id="shut"><span>برگردیم حیاط</span></button><button type="button" class="btn plain" id="wipe"><span>همه را فراموش کن</span></button></div></div>');view.appendChild(o);
+  ZONE.forEach(function(_,i){var r=$('r'+i),n=items.filter(function(q){return q.y===i});n.forEach(function(q){r.appendChild(paper(q.s,120))});if(!n.length)r.textContent='هنوز چیزی ندیده‌ام'});requestAnimationFrame(function(){requestAnimationFrame(function(){o.classList.add('in')})});
+  $('shut').onclick=function(){flap();o.classList.remove('in');setTimeout(function(){o.remove()},380)};var sure=false;$('wipe').onclick=function(){if(!sure){sure=true;this.firstChild.textContent='مطمئنی؟ دوباره بزن';return}try{localStorage.removeItem(KEY)}catch(e){}route()}};
+ stage.onfit=function(){if(P)P.size();items.concat(cur||[]).forEach(function(i){var s=i.y==null?above():where(i);i.px=s[0];i.py=s[1];put(i)})};
+ items.forEach(function(it){add(it);var s=where(it);it.px=s[0];it.py=s[1];width(it);put(it)});fit();idle();
+ window.__yard=function(){return{state:state,step:st.step,n:items.length,y:cur?cur.y:null,zones:items.map(function(i){return i.y}),at:cur?[geo.x+cur.px/100*geo.ww,geo.y+cur.py/100*geo.wh]:null}};
+}
+function pad(c,change){var x=c.getContext('2d'),P={strokes:[],color:'#2f7fb5'},cur=null,r=1;
+ function paint(){x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,c.width,c.height);x.lineWidth=10;x.lineCap=x.lineJoin='round';P.strokes.forEach(function(q){x.strokeStyle=q.c;x.beginPath();q.forEach(function(p,i){i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])});if(q.length===1)x.lineTo(q[0][0]+.1,q[0][1]);x.stroke()})}
+ P.size=function(){r=Math.min(3,devicePixelRatio||1);c.width=c.offsetWidth*r;c.height=c.offsetHeight*r;paint()};
+ function at(e){var b=c.getBoundingClientRect();return[Math.round(e.clientX-b.left),Math.round(e.clientY-b.top)]}
+ c.onpointerdown=function(e){e.preventDefault();if(cur)return;try{c.setPointerCapture(e.pointerId)}catch(z){}cur=[at(e)];cur.c=P.color;cur.id=e.pointerId;P.strokes.push(cur);paint();change(e.clientX,e.clientY)};
+ c.onpointermove=function(e){if(!cur||e.pointerId!==cur.id)return;var p=at(e),l=cur[cur.length-1];if(Math.abs(p[0]-l[0])+Math.abs(p[1]-l[1])<4)return;cur.push(p);x.strokeStyle=cur.c;x.beginPath();x.moveTo(l[0],l[1]);x.lineTo(p[0],p[1]);x.stroke();if(cur.length%4===0)change(e.clientX,e.clientY)};
+ c.onpointerup=c.onpointercancel=function(e){if(cur&&e.pointerId===cur.id){cur=null;change()}};
+ P.undo=function(){P.strokes.pop();cur=null;paint();change()};P.ink=function(){var n=0;P.strokes.forEach(function(q){for(var i=1;i<q.length;i++)n+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1])});return n};P.size();return P}
