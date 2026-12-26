@@ -1,5 +1,5 @@
 // Keeps the lessons usable offline: fresh copy first, saved copy when there is no network.
-var C='nokhodi-1',F=['./','index.html','guide.html','style.css','art.js','brain.js','lessons.js','app.js','title.woff','text.woff','bold.woff','manifest.webmanifest','icon-192.png'];
+var C='nokhodi-2',F=['./','index.html','guide.html','style.css','art.js','brain.js','app.js','draw.js','move.js','start.js','title.woff','text.woff','bold.woff','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(F)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x.indexOf('nokhodi-')===0&&x!==C}).map(function(x){return caches.delete(x)}))}).then(function(){return self.clients.claim()}))});
 self.addEventListener('fetch',function(e){if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;e.respondWith(fetch(e.request).then(function(r){if(r.ok){var k=r.clone();caches.open(C).then(function(c){c.put(e.request,k)})}return r}).catch(function(){return caches.match(e.request,{ignoreSearch:true})}))});
